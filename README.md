@@ -3,6 +3,8 @@
 
 A full-stack developer Q&A platform inspired by Stack Overflow, built with Next.js and Appwrite. Users can create accounts, ask programming questions, post answers, vote on content, and build reputation through community interaction.
 
+🔗 **Live Demo:** [code-query-five.vercel.app](https://code-query-five.vercel.app/)
+
 ## Features
 
 - User authentication (Login & Registration)
