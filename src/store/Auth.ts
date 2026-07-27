@@ -8,6 +8,8 @@ import { account } from "@/models/client/config";
 
 export interface UserPrefs {
   reputation: number;
+  bio?: string;
+  avatarId?: string;
 }
 
 interface IAuthStore {

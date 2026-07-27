@@ -13,12 +13,12 @@ export default function TermsOfServicePage() {
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold text-white">1. Acceptance of Terms</h2>
         <p className="text-neutral-400 leading-relaxed">
-          By registering for or using RiverFlow, you agree to comply with and be bound by these Terms of Service.
+          By registering for or using CodeQuery, you agree to comply with and be bound by these Terms of Service.
         </p>
 
         <h2 className="text-2xl font-semibold text-white">2. Content Guidelines</h2>
         <p className="text-neutral-400 leading-relaxed">
-          You retain ownership of the questions, code answers, and comments you publish. However, you grant RiverFlow a worldwide license to display and distribute this content so other developers can learn from it.
+          You retain ownership of the questions, code answers, and comments you publish. However, you grant CodeQuery a worldwide license to display and distribute this content so other developers can learn from it.
         </p>
 
         <h2 className="text-2xl font-semibold text-white">3. Prohibited Conduct</h2>

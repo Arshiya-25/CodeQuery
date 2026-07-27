@@ -1,13 +1,12 @@
 "use client";
 
 import RTE from "@/components/RTE";
-import { Meteors } from "./magicui/meteors";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/store/Auth";
 import { cn } from "@/lib/utils";
 import slugify from "@/utils/slugify";
-import { IconX } from "@tabler/icons-react";
+import { IconX, IconChevronDown } from "@tabler/icons-react";
 import { Models, ID } from "appwrite";
 import { useRouter } from "next/navigation";
 import React from "react";
@@ -17,7 +16,8 @@ import {
   questionAttachmentBucket,
   questionCollection,
 } from "@/models/name";
-import confetti from "canvas-confetti";
+import { QuestionDocument } from "@/models";
+import { getPlacementDetails } from "@/utils/mockPlacement";
 
 const LabelInputContainer = ({
   children,
@@ -33,25 +33,67 @@ const LabelInputContainer = ({
         className,
       )}
     >
-      <Meteors number={30} />
       {children}
     </div>
   );
 };
-
-import { QuestionDocument } from "@/models";
 
 const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
   const { user } = useAuthStore();
   const [tag, setTag] = React.useState("");
   const router = useRouter();
 
+  // Helper to initialize category when editing
+  const getInitialCategory = () => {
+    if (!question) return "General Question";
+    const adviceTag = question.tags.find((t) => t === "category:advice");
+    if (adviceTag) return "Advice / Prep Question";
+
+    const roundTag = question.tags.find((t) => t.startsWith("roundType:"));
+    if (roundTag) {
+      const val = roundTag.substring("roundType:".length);
+      if (val === "OA") return "OA Experience";
+      if (val === "Interview") return "Interview Experience";
+      if (val === "HR") return "HR Round Experience";
+      if (val === "Resume Review") return "Resume Review";
+    }
+    return "General Question";
+  };
+
+  const [category, setCategory] = React.useState(getInitialCategory());
+
+  // Extract custom placement inputs when editing
+  const initialDetails = React.useMemo(() => {
+    if (!question)
+      return {
+        company: "",
+        role: "",
+        placementCycle: "",
+        roundType: "General",
+      };
+    return getPlacementDetails(question.$id, question.tags);
+  }, [question]);
+
   const [formData, setFormData] = React.useState({
     title: String(question?.title || ""),
     content: String(question?.content || ""),
     authorId: user?.$id || question?.authorId || "",
-    tags: new Set((question?.tags || []) as string[]),
+    // Filter out prefix tags from standard tags array so they don't clutter tag editor
+    tags: new Set(
+      (question?.tags || []).filter(
+        (t) =>
+          !t.startsWith("company:") &&
+          !t.startsWith("role:") &&
+          !t.startsWith("roundType:") &&
+          !t.startsWith("cycle:") &&
+          t !== "category:advice",
+      ),
+    ),
     attachment: null as File | null,
+    company: (initialDetails.company || "") as string,
+    role: (initialDetails.role || "") as string,
+    placementCycle: (initialDetails.placementCycle || "") as string,
+    roundType: ((initialDetails as any).roundType || "General") as string,
   });
 
   const [loading, setLoading] = React.useState(false);
@@ -63,34 +105,25 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
     }
   }, [user]);
 
-  const loadConfetti = (timeInMS = 3000) => {
-    const end = Date.now() + timeInMS; // 3 seconds
-    const colors = ["#a786ff", "#fd8bbc", "#eca184", "#f8deb1"];
+  // Helper to compile tags based on category type
+  const getCompiledTags = () => {
+    const isExperience = category !== "General Question";
+    if (isExperience) {
+      // Map category back to roundType enum value
+      let roundVal = "General";
+      if (category === "OA Experience") roundVal = "OA";
+      else if (category === "Interview Experience") roundVal = "Interview";
+      else if (category === "HR Round Experience") roundVal = "HR";
+      else if (category === "Resume Review") roundVal = "Resume Review";
 
-    const frame = () => {
-      if (Date.now() > end) return;
-
-      confetti({
-        particleCount: 2,
-        angle: 60,
-        spread: 55,
-        startVelocity: 60,
-        origin: { x: 0, y: 0.5 },
-        colors: colors,
-      });
-      confetti({
-        particleCount: 2,
-        angle: 120,
-        spread: 55,
-        startVelocity: 60,
-        origin: { x: 1, y: 0.5 },
-        colors: colors,
-      });
-
-      requestAnimationFrame(frame);
-    };
-
-    frame();
+      return [
+        `company:${formData.company.trim()}`,
+        `role:${formData.role.trim()}`,
+        `roundType:${roundVal}`,
+        `cycle:${formData.placementCycle.trim()}`,
+      ];
+    }
+    return Array.from(formData.tags);
   };
 
   const create = async () => {
@@ -112,12 +145,10 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
         title: formData.title,
         content: formData.content,
         authorId: formData.authorId,
-        tags: Array.from(formData.tags),
+        tags: getCompiledTags(),
         attachmentId: attachmentId,
       },
     );
-
-    loadConfetti();
 
     return response;
   };
@@ -126,7 +157,7 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
     if (!question) throw new Error("Please provide a question");
 
     const attachmentId = await (async () => {
-      if (!formData.attachment) return question?.attachmentId as string || "";
+      if (!formData.attachment) return (question?.attachmentId as string) || "";
 
       if (question.attachmentId) {
         try {
@@ -156,7 +187,7 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
         title: formData.title,
         content: formData.content,
         authorId: formData.authorId,
-        tags: Array.from(formData.tags),
+        tags: getCompiledTags(),
         attachmentId: attachmentId,
       },
     );
@@ -167,10 +198,25 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    // didn't check for attachment because it's optional in updating
+    // Check base requirements
     if (!formData.title || !formData.content || !formData.authorId) {
       setError(() => "Please fill out all fields");
       return;
+    }
+
+    // Validate experience-specific inputs
+    if (category !== "General Question") {
+      if (
+        !formData.company.trim() ||
+        !formData.role.trim() ||
+        !formData.placementCycle.trim()
+      ) {
+        setError(
+          () =>
+            "Please specify Company, Role, and Placement Cycle for experience posts",
+        );
+        return;
+      }
     }
 
     setLoading(() => true);
@@ -178,7 +224,6 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
 
     try {
       const response = question ? await update() : await create();
-
       router.push(`/questions/${response.$id}/${slugify(formData.title)}`);
     } catch (error: any) {
       setError(() => error.message);
@@ -196,19 +241,47 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
           </div>
         </LabelInputContainer>
       )}
+
+      {/* Category Selector */}
+      <LabelInputContainer>
+        <Label htmlFor="category">
+          Post Category
+          <br />
+          <small>Select the type of discussion post you want to create.</small>
+        </Label>
+        <div className="relative">
+          <select
+            id="category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="w-full cursor-pointer appearance-none rounded-lg border border-white/20 bg-slate-950 py-2.5 pl-3 pr-8 text-sm text-neutral-300 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 transition-colors"
+          >
+            <option value="General Question">General Question</option>
+            <option value="OA Experience">OA Experience</option>
+            <option value="Interview Experience">Interview Experience</option>
+            <option value="HR Round Experience">HR Round Experience</option>
+            <option value="Resume Review">Resume Review</option>
+          </select>
+          <span className="absolute inset-y-0 right-3 flex items-center pointer-events-none">
+            <IconChevronDown className="h-4 w-4 text-neutral-500" />
+          </span>
+        </div>
+      </LabelInputContainer>
+
+      {/* Title */}
       <LabelInputContainer>
         <Label htmlFor="title">
           Title Address
           <br />
           <small>
-            Be specific and imagine you&apos;re asking a question to another
-            person.
+            Be specific and imagine you&apos;re asking a question or sharing an
+            experience.
           </small>
         </Label>
         <Input
           id="title"
           name="title"
-          placeholder="e.g. Is there an R function for finding the index of an element in a vector?"
+          placeholder="e.g. Google | SDE Intern OA Experience - 2026"
           type="text"
           value={formData.title}
           onChange={(e) =>
@@ -216,13 +289,15 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
           }
         />
       </LabelInputContainer>
+
+      {/* Content details */}
       <LabelInputContainer>
         <Label htmlFor="content">
-          What are the details of your problem?
+          Details & Description
           <br />
           <small>
-            Introduce the problem and expand on what you put in the title.
-            Minimum 20 characters.
+            Expand on your post details. Provide formatting and details. Minimum
+            20 characters.
           </small>
         </Label>
         <RTE
@@ -232,20 +307,18 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
           }
         />
       </LabelInputContainer>
+
+      {/* Image attachment */}
       <LabelInputContainer>
         <Label htmlFor="image">
-          Image
+          Image attachment (Optional)
           <br />
-          <small>
-            Add image to your question to make it more clear and easier to
-            understand.
-          </small>
+          <small>Add an image attachment if helpful.</small>
         </Label>
         <Input
           id="image"
           name="image"
           accept="image/*"
-          placeholder="e.g. Is there an R function for finding the index of an element in a vector?"
           type="file"
           onChange={(e) => {
             const files = e.target.files;
@@ -257,73 +330,140 @@ const QuestionForm = ({ question }: { question?: QuestionDocument }) => {
           }}
         />
       </LabelInputContainer>
-      <LabelInputContainer>
-        <Label htmlFor="tag">
-          Tags
-          <br />
-          <small>
-            Add tags to describe what your question is about. Start typing to
-            see suggestions.
-          </small>
-        </Label>
-        <div className="flex w-full gap-4">
-          <div className="w-full">
-            <Input
-              id="tag"
-              name="tag"
-              placeholder="e.g. (java c objective-c)"
-              type="text"
-              value={tag}
-              onChange={(e) => setTag(() => e.target.value)}
-            />
-          </div>
-          <button
-            className="relative shrink-0 rounded-full border border-slate-600 bg-slate-700 px-8 py-2 text-sm text-white transition duration-200 hover:shadow-2xl hover:shadow-white/10"
-            type="button"
-            onClick={() => {
-              if (tag.length === 0) return;
-              setFormData((prev) => ({
-                ...prev,
-                tags: new Set([...Array.from(prev.tags), tag]),
-              }));
-              setTag(() => "");
-            }}
-          >
-            <div className="absolute inset-x-0 -top-px mx-auto h-px w-1/2 bg-linear-to-r from-transparent via-teal-500 to-transparent shadow-2xl" />
-            <span className="relative z-20">Add</span>
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {Array.from(formData.tags).map((tag, index) => (
-            <div key={index} className="flex items-center gap-2">
-              <div className="group relative inline-block rounded-full bg-slate-800 p-px text-xs font-semibold leading-6 text-white no-underline shadow-2xl shadow-zinc-900">
-                <span className="absolute inset-0 overflow-hidden rounded-full">
-                  <span className="absolute inset-0 rounded-full bg-[radial-gradient(75%_100%_at_50%_0%,rgba(56,189,248,0.6)_0%,rgba(56,189,248,0)_75%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-                </span>
-                <div className="relative z-10 flex items-center space-x-2 rounded-full bg-zinc-950 px-4 py-0.5 ring-1 ring-white/10">
-                  <span>{tag}</span>
-                  <button
-                    onClick={() => {
-                      setFormData((prev) => ({
-                        ...prev,
-                        tags: new Set(
-                          Array.from(prev.tags).filter((t) => t !== tag),
-                        ),
-                      }));
-                    }}
-                    type="button"
-                  >
-                    <IconX size={12} />
-                  </button>
-                </div>
-                <span className="absolute bottom-0 left-4.5 h-px w-[calc(100%-2.25rem)] bg-linear-to-r from-emerald-400/0 via-emerald-400/90 to-emerald-400/0 transition-opacity duration-500 group-hover:opacity-40" />
-              </div>
+
+      {/* Conditional Fields based on Category */}
+      {category === "General Question" ? (
+        /* Hashtags editor for General Questions */
+        <LabelInputContainer>
+          <Label htmlFor="tag">
+            Hashtags
+            <br />
+            <small>Add tags to describe what your question is about.</small>
+          </Label>
+          <div className="flex w-full gap-4">
+            <div className="w-full">
+              <Input
+                id="tag"
+                name="tag"
+                placeholder="e.g. (javascript react arrays)"
+                type="text"
+                value={tag}
+                onChange={(e) => setTag(() => e.target.value)}
+              />
             </div>
-          ))}
-        </div>
-      </LabelInputContainer>
+            <button
+              className="relative shrink-0 rounded-full border border-slate-600 bg-slate-700 px-8 py-2 text-sm text-white transition duration-200 hover:shadow-2xl hover:shadow-white/10 cursor-pointer"
+              type="button"
+              onClick={() => {
+                if (tag.length === 0) return;
+                setFormData((prev) => ({
+                  ...prev,
+                  tags: new Set([...Array.from(prev.tags), tag]),
+                }));
+                setTag(() => "");
+              }}
+            >
+              <div className="absolute inset-x-0 -top-px mx-auto h-px w-1/2 bg-linear-to-r from-transparent via-teal-500 to-transparent shadow-2xl" />
+              <span className="relative z-20">Add</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {Array.from(formData.tags).map((t, index) => (
+              <div key={index} className="flex items-center gap-2">
+                <div className="group relative inline-block rounded-full bg-slate-800 p-px text-xs font-semibold leading-6 text-white no-underline shadow-2xl shadow-zinc-900">
+                  <span className="absolute inset-0 overflow-hidden rounded-full">
+                    <span className="absolute inset-0 rounded-full bg-[radial-gradient(75%_100%_at_50%_0%,rgba(56,189,248,0.6)_0%,rgba(56,189,248,0)_75%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+                  </span>
+                  <div className="relative z-10 flex items-center space-x-2 rounded-full bg-zinc-950 px-4 py-0.5 ring-1 ring-white/10">
+                    <span>{t}</span>
+                    <button
+                      onClick={() => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          tags: new Set(
+                            Array.from(prev.tags).filter((x) => x !== t),
+                          ),
+                        }));
+                      }}
+                      type="button"
+                      className="cursor-pointer"
+                    >
+                      <IconX size={12} />
+                    </button>
+                  </div>
+                  <span className="absolute bottom-0 left-4.5 h-px w-[calc(100%-2.25rem)] bg-linear-to-r from-emerald-400/0 via-emerald-400/90 to-emerald-400/0 transition-opacity duration-500 group-hover:opacity-40" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </LabelInputContainer>
+      ) : (
+        /* Structured Fields for Experience posts */
+        <>
+          <LabelInputContainer>
+            <Label htmlFor="company">
+              Company
+              <br />
+              <small>The company you interviewed with or have an OA for.</small>
+            </Label>
+            <Input
+              id="company"
+              name="company"
+              placeholder="e.g. Google, Amazon, Microsoft"
+              type="text"
+              value={formData.company}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, company: e.target.value }))
+              }
+            />
+          </LabelInputContainer>
+
+          <LabelInputContainer>
+            <Label htmlFor="role">
+              Role / Designation
+              <br />
+              <small>
+                The specific position (e.g., SDE Intern, SWE, Analyst).
+              </small>
+            </Label>
+            <Input
+              id="role"
+              name="role"
+              placeholder="e.g. SDE Intern, Software Engineer"
+              type="text"
+              value={formData.role}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, role: e.target.value }))
+              }
+            />
+          </LabelInputContainer>
+
+          <LabelInputContainer>
+            <Label htmlFor="placementCycle">
+              Placement Cycle
+              <br />
+              <small>The year/cycle of recruitment (e.g., FY26, 2026).</small>
+            </Label>
+            <Input
+              id="placementCycle"
+              name="placementCycle"
+              placeholder="e.g. FY26, 2026"
+              type="text"
+              value={formData.placementCycle}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  placementCycle: e.target.value,
+                }))
+              }
+            />
+          </LabelInputContainer>
+        </>
+      )}
+
+      {/* Action button */}
       <button
-        className="inline-flex h-12 animate-shimmer items-center justify-center rounded-md border border-slate-800 bg-[linear-gradient(110deg,#000103,45%,#1e2631,55%,#000103)] bg-size-[:200%_100%] px-6 font-medium text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-50"
+        className="inline-flex h-12 animate-shimmer items-center justify-center rounded-md border border-slate-800 bg-[linear-gradient(110deg,#000103,45%,#1e2631,55%,#000103)] bg-[length:200%_100%] px-6 font-medium text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-50 cursor-pointer"
         type="submit"
         disabled={loading}
       >

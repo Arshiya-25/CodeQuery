@@ -17,9 +17,11 @@ import { AnswerDocument } from "@/models";
 const Answers = ({
   answers: _answers,
   questionId,
+  questionAuthorId,
 }: {
   answers: Models.DocumentList<AnswerDocument>;
   questionId: string;
+  questionAuthorId?: string;
 }) => {
   const [answers, setAnswers] = React.useState(_answers);
   const [newAnswer, setNewAnswer] = React.useState("");
@@ -141,16 +143,18 @@ const Answers = ({
         </div>
       ))}
       <hr className="my-4 border-white/40" />
-      <form onSubmit={handleSubmit} className="space-y-2">
-        <h2 className="mb-4 text-xl">Your Answer</h2>
-        <RTE
-          value={newAnswer}
-          onChange={(value) => setNewAnswer(() => value || "")}
-        />
-        <button className="shrink-0 rounded bg-orange-500 px-4 py-2 font-bold text-white hover:bg-orange-600">
-          Post Your Answer
-        </button>
-      </form>
+      {user?.$id !== questionAuthorId && (
+        <form onSubmit={handleSubmit} className="space-y-2">
+          <h2 className="mb-4 text-xl">Your Answer</h2>
+          <RTE
+            value={newAnswer}
+            onChange={(value) => setNewAnswer(() => value || "")}
+          />
+          <button className="shrink-0 rounded bg-orange-500 px-4 py-2 font-bold text-white hover:bg-orange-600 cursor-pointer">
+            Post Your Answer
+          </button>
+        </form>
+      )}
     </>
   );
 };

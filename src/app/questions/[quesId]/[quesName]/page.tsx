@@ -68,7 +68,7 @@ const Page = async ({
           author: {
             $id: author.$id,
             name: author.name,
-            reputation: author.prefs.reputation,
+            reputation: author.prefs?.reputation ?? 0,
           },
         };
       }),
@@ -104,7 +104,7 @@ const Page = async ({
               author: {
                 $id: author.$id,
                 name: author.name,
-                reputation: author.prefs.reputation,
+                reputation: author.prefs?.reputation ?? 0,
               },
             };
           }),
@@ -118,12 +118,18 @@ const Page = async ({
           author: {
             $id: author.$id,
             name: author.name,
-            reputation: author.prefs.reputation,
+            reputation: author.prefs?.reputation ?? 0,
           },
         };
       }),
     ),
   ]);
+
+  // Convert null-prototype SDK objects to plain objects for React 19 client components
+  const plainAnswers = JSON.parse(JSON.stringify(answers));
+  const plainComments = JSON.parse(JSON.stringify(comments));
+  const plainUpvotes = JSON.parse(JSON.stringify(upvotes));
+  const plainDownvotes = JSON.parse(JSON.stringify(downvotes));
 
   return (
     <TracingBeam className="container pl-6">
@@ -161,8 +167,10 @@ const Page = async ({
               type="question"
               id={question.$id}
               className="w-full"
-              upvotes={upvotes}
-              downvotes={downvotes}
+              upvotes={plainUpvotes}
+              downvotes={plainDownvotes}
+              authorId={question.authorId}
+              commentCount={answers.total}
             />
             <EditQuestion
               questionId={question.$id}
@@ -220,12 +228,12 @@ const Page = async ({
                   {author.name}
                 </Link>
                 <p>
-                  <strong>{author.prefs.reputation}</strong>
+                  <strong>{author.prefs?.reputation ?? 0}</strong>
                 </p>
               </div>
             </div>
             <Comments
-              comments={comments as any}
+              comments={plainComments as any}
               className="mt-4"
               type="question"
               typeId={question.$id}
@@ -233,7 +241,11 @@ const Page = async ({
             <hr className="my-4 border-white/40" />
           </div>
         </div>
-        <Answers answers={answers as any} questionId={question.$id} />
+        <Answers
+          answers={plainAnswers as any}
+          questionId={question.$id}
+          questionAuthorId={question.authorId}
+        />
       </div>
     </TracingBeam>
   );

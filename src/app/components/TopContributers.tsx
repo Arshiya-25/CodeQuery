@@ -40,7 +40,7 @@ const Notification = ({ user }: { user: Models.User<UserPrefs> }) => {
             <span>Reputation</span>
             <span className="mx-1">·</span>
             <span className="text-xs text-gray-500">
-              {user.prefs.reputation}
+              {user.prefs?.reputation ?? 0}
             </span>
           </p>
         </div>

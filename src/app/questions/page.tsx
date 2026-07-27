@@ -9,41 +9,23 @@ import { Query } from "node-appwrite";
 import React from "react";
 import Link from "next/link";
 import { ShimmerButton } from "@/components/magicui/shimmer-button";
-import QuestionCard from "@/components/QuestionCard";
+import FeedDashboard from "../components/FeedDashboard";
 import { UserPrefs } from "@/store/Auth";
-import Pagination from "@/components/Pagination";
-import Search from "./Search";
 
-const Page = async ({
-  searchParams,
-}: {
-  searchParams: { page?: string; tag?: string; search?: string };
-}) => {
-  searchParams.page ||= "1";
-
-  const queries = [
+/**
+ * Questions page route updated in ITEM 3 to render the FeedDashboard.
+ * Reuses the dashboard layout to provide the interactive filter bar (Company, Round, Role, Cycle)
+ * and sidebar. Fetches up to 100 questions, resolves metadata, and serializes safely.
+ */
+const Page = async () => {
+  // Query up to 100 recent discussions to display in the filterable feed
+  const questions = await databases.listDocuments(db, questionCollection, [
     Query.orderDesc("$createdAt"),
-    Query.offset((+searchParams.page - 1) * 25),
-    Query.limit(25),
-  ];
+    Query.limit(100),
+  ]);
 
-  if (searchParams.tag) queries.push(Query.equal("tags", searchParams.tag));
-  if (searchParams.search)
-    queries.push(
-      Query.or([
-        Query.search("title", searchParams.search),
-        Query.search("content", searchParams.search),
-      ]),
-    );
-
-  const questions = await databases.listDocuments(
-    db,
-    questionCollection,
-    queries,
-  );
-  console.log("Questions", questions);
-
-  questions.documents = await Promise.all(
+  // Resolve metadata (author, answer counts, helpful/vote counts)
+  const resolvedDocuments = await Promise.all(
     questions.documents.map(async (ques) => {
       const [author, answers, votes] = await Promise.all([
         users.get<UserPrefs>(ques.authorId),
@@ -64,37 +46,24 @@ const Page = async ({
         totalVotes: votes.total,
         author: {
           $id: author.$id,
-          reputation: author.prefs.reputation,
+          reputation: author.prefs?.reputation ?? 0,
           name: author.name,
         },
       };
-    }),
+    })
   );
+
+  // Convert Appwrite null-prototype documents to plain JS objects for React 19 serialization
+  const plainQuestions = JSON.parse(JSON.stringify(resolvedDocuments));
 
   return (
     <div className="container mx-auto px-4 pb-20 pt-36">
-      <div className="mb-10 flex items-center justify-between">
-        <h1 className="text-3xl font-bold">All Questions</h1>
-        <Link href="/questions/ask">
-          <ShimmerButton className="shadow-2xl">
-            <span className="whitespace-pre-wrap text-center text-sm font-medium leading-none tracking-tight text-white dark:from-white dark:to-slate-900/10 lg:text-lg">
-              Ask a question
-            </span>
-          </ShimmerButton>
-        </Link>
+      <div className="mb-10">
+        <h1 className="text-3xl font-bold text-white">All Discussions</h1>
       </div>
-      <div className="mb-4">
-        <Search />
-      </div>
-      <div className="mb-4">
-        <p>{questions.total} questions</p>
-      </div>
-      <div className="mb-4 max-w-3xl space-y-6">
-        {questions.documents.map((ques) => (
-          <QuestionCard key={ques.$id} ques={ques as any} />
-        ))}
-      </div>
-      <Pagination total={questions.total} limit={25} />
+      
+      {/* Interactive dashboard layout and filter bar */}
+      <FeedDashboard initialQuestions={plainQuestions} />
     </div>
   );
 };

@@ -13,7 +13,7 @@ export default function PrivacyPolicyPage() {
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold text-white">1. Information We Collect</h2>
         <p className="text-neutral-400 leading-relaxed">
-          We collect basic user profile information, such as your name, email address, and profile settings when you register an account. We also store question and answer content you explicitly post on RiverFlow.
+          We collect basic user profile information, such as your name, email address, and profile settings when you register an account. We also store question and answer content you explicitly post on CodeQuery.
         </p>
 
         <h2 className="text-2xl font-semibold text-white">2. How We Use Your Information</h2>

@@ -6,6 +6,8 @@ import { NumberTicker } from "@/components/magicui/number-ticker";
 import { answerCollection, db, questionCollection } from "@/models/name";
 import { Query } from "node-appwrite";
 
+export const dynamic = "force-dynamic";
+
 const Page = async ({
   params,
 }: {
@@ -31,7 +33,7 @@ const Page = async ({
           <h2 className="text-xl font-medium">Reputation</h2>
         </div>
         <p className="z-10 whitespace-nowrap text-4xl font-medium text-gray-800 dark:text-gray-200">
-          <NumberTicker value={user.prefs.reputation} />
+          <NumberTicker value={user.prefs?.reputation ?? 0} />
         </p>
         <div className="pointer-events-none absolute inset-0 h-full bg-[radial-gradient(circle_at_50%_120%,rgba(120,119,198,0.3),rgba(255,255,255,0))]" />
       </MagicCard>
